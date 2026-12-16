@@ -1,0 +1,44 @@
+{
+  "name": "dsh-trash",
+  "version": "0.1.0",
+  "description": "Deletion bin for DeepSeek Harness sessions: marks chats in $DSH_HOME/trash.json without an AI turn, exposes /trash and /restore, and leaves physical deletion to the host cleanup script.",
+  "type": "module",
+  "main": "lib/index.js",
+  "bin": {
+    "dsh-trash": "bin/dsh-trash.mjs"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./store": "./lib/store.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "bin",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "recycle-bin",
+    "trash"
+  ],
+  "license": "MIT"
+}

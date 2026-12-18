@@ -8,11 +8,12 @@
 |---|---|---|
 | [dsh-trash](dsh-trash/README.md) | внутри DSH (Host-плагин) | Помечает сессии «в корзину» и убирает их из обычного списка, не удаляя |
 | [dsh-trash-ui](dsh-trash-ui/README.md) | браузер (клиентский плагин) | Дорисовывает меню `/`: иконки у строк `Trash`/`Restore` и сразу развёрнутая карточка результата |
-| `Clear-DshSessions.ps1` | хост, вне контейнера | Физически удаляет помеченные сессии, их субагентов и вложения; останавливает и возвращает контейнер |
+| `Clear-DshSessions.ps1` / `.sh` | хост, вне контейнера | Физически удаляет помеченные сессии, их субагентов и вложения; останавливает и возвращает контейнер |
 
 Ключевая идея: **плагины ничего не удаляют**. `dsh-trash` — это обещание
 удалить (запись в `<DSH_HOME>/trash.json`), `dsh-trash-ui` — удобство ввода, а
-настоящее удаление выполняет хостовый `Clear-DshSessions.ps1`, поэтому его и
+настоящее удаление выполняет хостовый `Clear-DshSessions.ps1` (Windows) или
+`Clear-DshSessions.sh` (Linux/WSL), поэтому его и
 нужно запускать там, где живёт Docker и смонтированный `DSH_HOME`.
 
 ## Как это работает вместе
@@ -41,7 +42,8 @@
 ```text
 dsh-trash-plugins/
 ├── README.md                  # этот файл
-├── Clear-DshSessions.ps1      # очистка на хосте (Windows PowerShell 5.1+, docker)
+├── Clear-DshSessions.ps1      # очистка на хосте: Windows PowerShell 5.1+
+├── Clear-DshSessions.sh       # очистка на хосте: Linux и WSL (bash, тот же набор параметров)
 ├── package.json               # мета-bundle: подключает оба плагина одной строкой
 ├── cordis.patch.yml           # его patch: вставляет строки trash и trash-ui
 ├── dsh-trash/                 # Host-плагин: /trash, /restore, CLI
@@ -54,6 +56,9 @@ dsh-trash-plugins/
     ├── cordis.patch.yml
     └── README.md
 ```
+
+Тесты: `dsh-trash/test`, `dsh-trash-ui/test` (node --test) и
+`test/clear-sessions.test.sh` (bash-порт скрипта очистки с заглушкой docker).
 
 ## Установка
 
@@ -127,7 +132,7 @@ node /home/node/dsh-trash/bin/dsh-trash.mjs list
 node /home/node/dsh-trash/bin/dsh-trash.mjs restore all
 ```
 
-## Финальная очистка: Clear-DshSessions.ps1
+## Финальная очистка: Clear-DshSessions.ps1 / Clear-DshSessions.sh
 
 Скрипт рассчитан на связку с контейнером — например
 [dsh-container](https://github.com/an3soft/dsh-container), где DSH работает в
@@ -135,6 +140,12 @@ Docker, а `DSH_HOME` смонтирован с хоста (`-v "<хост>/.dsh
 Именно поэтому `trash.json` и каталоги сессий видны скрипту напрямую, а
 `-ContainerName` обязателен: без остановки контейнера правки реестра потерялись
 бы, а состав субагентов невозможно узнать без скана логов внутри контейнера.
+
+Есть две реализации с **одинаковым набором параметров, значениями по умолчанию,
+порядком шагов и текстом сообщений**:
+
+- [Clear-DshSessions.ps1](Clear-DshSessions.ps1) — Windows PowerShell 5.1+;
+- [Clear-DshSessions.sh](Clear-DshSessions.sh) — Linux и WSL (bash 4+).
 
 ```powershell
 # посмотреть план, ничего не меняя (docker не вызывается вообще)
@@ -147,11 +158,28 @@ Docker, а `DSH_HOME` смонтирован с хоста (`-v "<хост>/.dsh
 .\Clear-DshSessions.ps1 -DshHome 'F:\DSH\.dsh' -ContainerName dsh-container -PruneOrphans
 ```
 
+То же самое в Linux/WSL — те же имена и значения, регистр не важен
+(`-dshhome`, `-withsubagents false`, `-FromTrash:$false`):
+
+```bash
+chmod +x Clear-DshSessions.sh
+
+./Clear-DshSessions.sh -DshHome /home/node/.dsh -ContainerName dsh-container -WhatIf
+./Clear-DshSessions.sh -DshHome /home/node/.dsh -ContainerName dsh-container
+./Clear-DshSessions.sh -DshHome /home/node/.dsh -ContainerName dsh-container -PruneOrphans
+./Clear-DshSessions.sh -SessionId session-9963ddc2-8b15-4bd6-b8e1-5dffb6c8de38 -KeepStopped
+```
+
+Отличия только в синтаксисе ключей: PowerShell берёт `-Name value` и
+`-Name:$false`, bash-версия понимает ещё `-Name=value`, `--name value` и
+`-Name:value`. Пустой `-ContainerName=` (или `-ContainerName ''`) означает «dsh
+уже остановлен вручную» — как и в PowerShell.
+
 Что делает скрипт:
 
 1. сканирует логи сессий внутри контейнера (ссылки на вложения и субагенты);
 2. останавливает контейнер и убеждается, что он остановлен;
-3. удаляет каталог каждой сессии `sessions\<bucket>\<session-id>`, её проекционный
+3. удаляет каталог каждой сессии `sessions/<bucket>/<session-id>`, её проекционный
    кэш и, по умолчанию, субагентов транзитивно;
 4. вычищает id из `global.archivedSessionIds`, `global.pinnedSessionIds` и
    `sessionIds` воркспейсов, сделав копию `workspace.json.bak-<метка времени>`;
@@ -163,7 +191,7 @@ Docker, а `DSH_HOME` смонтирован с хоста (`-v "<хост>/.dsh
 
 | Ключ | Смысл |
 |---|---|
-| `-DshHome` | Каталог `DSH_HOME` с `profiles\`, `sessions\`, `storages\`, `trash.json` |
+| `-DshHome` | Каталог `DSH_HOME` с `profiles/`, `sessions/`, `storages/`, `trash.json` |
 | `-ContainerName` | Имя или id контейнера с DSH; нужен для скана логов и остановки |
 | `-FromTrash` | Чистить корзину; **включён по умолчанию** |
 | `-AllArchived` | Чистить весь архив вместо корзины (прежнее поведение) |
@@ -178,9 +206,20 @@ Docker, а `DSH_HOME` смонтирован с хоста (`-v "<хост>/.dsh
 архив не трогается. Если хотя бы один каталог удалить не удалось,
 `workspace.json` не изменяется. Полное описание параметров, режимов и логики
 вложений — в комментарии `.DESCRIPTION` в начале
-[Clear-DshSessions.ps1](Clear-DshSessions.ps1).
+[Clear-DshSessions.ps1](Clear-DshSessions.ps1) и в `-Help` у
+[Clear-DshSessions.sh](Clear-DshSessions.sh).
+
+### Зависимости Linux-версии
+
+bash-скрипту нужны `bash` 4+ (ассоциативные массивы), `find`, `awk`, `sed` и
+`docker` — всё это есть в любом дистрибутиве WSL по умолчанию. Для правки
+`workspace.json` используется `python3`, а если его нет — `node`; принудительно
+выбрать бэкенд можно переменной `DSH_CLEAR_JSON_BACKEND=node`. Сам скан логов,
+как и в PowerShell-версии, выполняется `node` внутри контейнера, потому что
+распаковывать zstd на хосте нечем.
 
 ## Требования
+
 
 - Node.js `^24.22.3 || >=26.13.1` — ровно то, что требует `@deepseek-ai/dsh`
   0.3.0-rc.3 (оба плагина объявляют это же в `engines.node`), и DSH с поддержкой
@@ -223,14 +262,14 @@ Docker, а `DSH_HOME` смонтирован с хоста (`-v "<хост>/.dsh
 `storages/workspace.json` с той же структурой, что и 0.2.2-rc.5: домен
 `{"unit":{"name":"workspace","version":2}}` и
 `global: { archivedSessionIds, pinnedSessionIds, workspaceIds }` — именно их правит
-`Clear-DshSessions.ps1`. Отдельного сохраняемого индекса сессий у JSONL-провайдера
+`Clear-DshSessions.ps1` и его bash-порт. Отдельного сохраняемого индекса сессий у JSONL-провайдера
 нет, каталог перестраивается сканированием, поэтому ручное удаление каталогов
 сессий остаётся корректным.
 
 **Важно про SQLite-стор.** Всё вышесказанное относится к штатному провайдеру
 `@deepseek-ai/dsh-session-persistence-jsonl`. Если профиль заменил его на
 опциональный `@deepseek-ai/dsh-session-persistence-sqlite`, логи лежат в
-`<DSH_HOME>/.segments/sessions.sqlite`, и `Clear-DshSessions.ps1` для такого
+`<DSH_HOME>/.segments/sessions.sqlite`, и оба скрипта очистки для такого
 профиля неприменим: он не найдёт субагентов и ссылки на вложения, а удаление
 каталогов сессий не вычистит базу.
 
@@ -250,7 +289,13 @@ Docker, а `DSH_HOME` смонтирован с хоста (`-v "<хост>/.dsh
 ```bash
 cd dsh-trash    && node --test test/*.test.mjs
 cd dsh-trash-ui && node --test test/*.test.mjs
+bash test/clear-sessions.test.sh          # bash-порт скрипта очистки
 ```
+
+Тест скрипта очистки подменяет `docker` заглушкой (inspect/start/stop/ps/exec), а
+скан логов выполняет настоящий `node` по фикстуре `DSH_HOME`: проверяются корзина,
+архив, `-SessionId`, субагенты и ничьи агенты, вложения и `-PruneOrphans`,
+`-WhatIf`, `-KeepStopped`, `-KeepBackups` и оба JSON-бэкенда.
 
 ## Лицензия
 

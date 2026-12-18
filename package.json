@@ -1,0 +1,37 @@
+{
+  "name": "dsh-trash-plugins",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Meta-bundle for DeepSeek Harness: mounts dsh-trash and dsh-trash-ui with one dependency, so /trash and /restore work without installing the two plugins separately.",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "cordis.patch.yml",
+    "dsh-trash/lib",
+    "dsh-trash/bin",
+    "dsh-trash/cordis.patch.yml",
+    "dsh-trash/package.json",
+    "dsh-trash/README.md",
+    "dsh-trash-ui/lib",
+    "dsh-trash-ui/cordis.patch.yml",
+    "dsh-trash-ui/package.json",
+    "dsh-trash-ui/README.md",
+    "README.md"
+  ],
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "deepseek-harness",
+    "recycle-bin",
+    "trash"
+  ],
+  "license": "MIT"
+}

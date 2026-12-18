@@ -42,6 +42,8 @@
 dsh-trash-plugins/
 ├── README.md                  # этот файл
 ├── Clear-DshSessions.ps1      # очистка на хосте (Windows PowerShell 5.1+, docker)
+├── package.json               # мета-bundle: подключает оба плагина одной строкой
+├── cordis.patch.yml           # его patch: вставляет строки trash и trash-ui
 ├── dsh-trash/                 # Host-плагин: /trash, /restore, CLI
 │   ├── lib/                   # index.js, commands.js, store.js
 │   ├── bin/dsh-trash.mjs      # CLI без плагина
@@ -57,11 +59,48 @@ dsh-trash-plugins/
 
 Оба плагина — обычные out-of-tree bundle, сборка не нужна (только Node.js ESM).
 
+### Одной строкой: мета-bundle
+
+В корне репозитория лежит пакет `dsh-trash-plugins` — конфигурационный bundle,
+который вставляет обе строки сразу, поэтому ставить его достаточно одного раза:
+
+```bash
+dsh plugin --profile web add "github:an3soft/dsh-trash-plugins#DSH-0.3.0-rc.3"
+```
+
+Или, если репозиторий уже склонирован:
+
+```bash
+dsh plugin --profile web add /path/to/dsh-trash-plugins
+```
+
+Что внутри: корневой `package.json` с `dsh.bundle.patch` и `cordis.patch.yml`,
+который вставляет строки `trash` и `trash-ui`. Зависимостей на подпакеты у
+мета-пакета нет — по правилам диалекта загрузчика относительный `name`
+привязывается к каталогу самого patch-файла, поэтому `./dsh-trash/lib/index.js` и
+`./dsh-trash-ui/lib/index.js` указывают внутрь этого же пакета. Поле `files` в
+корневом `package.json` удерживает нужные файлы (включая уже собранный
+`dsh-trash-ui/lib/client.js`) при установке из git: сборка не требуется.
+
+### По отдельности
+
+Если нужен только один плагин — ставьте его подкаталог, а не корень:
+
+```bash
+dsh plugin --profile web add "github:an3soft/dsh-trash-plugins#DSH-0.3.0-rc.3&path:/dsh-trash"
+dsh plugin --profile web add "github:an3soft/dsh-trash-plugins#DSH-0.3.0-rc.3&path:/dsh-trash-ui"
+```
+
+Локальные копии (как в контейнере разработки):
+
 ```bash
 dsh plugin --profile web add link:/home/node/dsh-trash
 dsh plugin --profile web add link:/home/node/dsh-trash-ui
 # включить оба bundle: Settings → Plugins, либо RPC pluginManager/setBundleEnabled
 ```
+
+Не ставьте мета-bundle и отдельные плагины одновременно: строки `trash` и
+`trash-ui` продублируются и композиция не соберётся.
 
 `dsh-trash-ui` — dual-face пакет: пустая Host-половина нужна лишь для того, чтобы
 загрузчик увидел `dsh.client` и собрал браузерный бандл. После установки обновите
